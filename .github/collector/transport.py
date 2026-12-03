@@ -1,6 +1,6 @@
 """HFD Units at Hospital -> transport history + transport.json.
 
-Source: https://houstontx.gov/fire/HFDUnitsatHospital.pdf (embedded by https://houstontx.gov/fire/ambulances-pdf.html).
+Source: https://postflight.houstontx.gov/fire/HFDUnitsatHospital.pdf (embedded by https://houstontx.gov/fire/ambulances-pdf.html).
 It is a live snapshot only (SSRS report, regenerated about every minute): one row per HFD unit currently listed at a
 hospital with hospital name, unit, transport-arrived date/time and elapsed time. No history is published, so we build it:
 every poll stores the snapshot; a 'visit' = (unit, arrived) and it ends when the unit drops off the report.
@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 import collector as C
 
 SRC_PAGE = "https://houstontx.gov/fire/ambulances-pdf.html"
-SRC_PDF = "https://houstontx.gov/fire/HFDUnitsatHospital.pdf"
+SRC_PDF = "https://postflight.houstontx.gov/fire/HFDUnitsatHospital.pdf"
 OUT = f"{C.BASE}/transport.json"
 LONG_MIN = 90          # v60: a District 83 unit listed at a hospital longer than 1:30 is logged as a long stay
 LONG_KEEP = 2000       # newest long stays kept per period in transport.json (enough for a full-year CSV)
@@ -188,14 +188,22 @@ def build(c, year):
            "source": SRC_PAGE, "pdf": SRC_PDF, "periods": {"ytd": _period(vs)}, "city_year": _city(vs)}
     if year == cur:
         rts, fts, declared, parsed = last
-        out.update(report_ts=rts, report_str=C.fmt(rts), fetched_str=C.fmt(fts), declared=declared, parsed=parsed)
+        age_min = int(round((now - rts) / 60000))
+        out.update(report_ts=rts, report_str=C.fmt(rts), fetched_str=C.fmt(fts), declared=declared, parsed=parsed,
+                   report_age_min=age_min, report_stale=age_min > STALE_MIN)
         listed = [v for v in _visits(c, 0, now + 86400000, rts) if not v["done"]]
         units_seen = {}
         for v in sorted(listed, key=lambda v: -v["a"]): units_seen.setdefault(v["u"], v["a"])
-        # drop records not cleared in CAD: listed > STALE_MIN, or the unit is listed again at a newer arrival
-        out["dropped"] = sum(1 for v in listed if v["stale"] or units_seen[v["u"]] != v["a"])
-        out["now"] = sorted([{"h": v["h"], "u": v["u"], "a": v["a"], "m": v["m"], "s": 0, "d": v["st"]} for v in listed
-                             if not (v["stale"] or units_seen[v["u"]] != v["a"])], key=lambda r: (r["h"], r["a"]))
+        # drop records not cleared in CAD: listed > STALE_MIN, or the unit is listed again at a newer arrival.
+        # If the City report itself is older than STALE_MIN, do not publish that last snapshot as "now"
+        # (units have left; elapsed times would stay frozen at the last good fetch).
+        if out["report_stale"]:
+            out["dropped"] = 0
+            out["now"] = []
+        else:
+            out["dropped"] = sum(1 for v in listed if v["stale"] or units_seen[v["u"]] != v["a"])
+            out["now"] = sorted([{"h": v["h"], "u": v["u"], "a": v["a"], "m": v["m"], "s": 0, "d": v["st"]} for v in listed
+                                 if not (v["stale"] or units_seen[v["u"]] != v["a"])], key=lambda r: (r["h"], r["a"]))
         sd, sh = C.shift_date_of(now)
         tour = [v for v in _visits(c, now - 2 * 86400000, now + 1, rts) if C.shift_date_of(v["a"])[0] == sd]
         mstart = C.month_start_ms(sd[:7])   # shift-day month, like Run Counts (v68)

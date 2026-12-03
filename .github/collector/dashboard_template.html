@@ -1222,9 +1222,14 @@ async function renderTransport(){const T=await XD();const past=isPast();
   const src=document.getElementById("xSrc");
   if(!T){src.textContent=past?`No hospital-report history for ${SEL_YEAR}.`:"Hospital report not loaded yet.";["xMine","xUnits","xLong","xCsv","xStats","xStatsSh","xStatsHd","xStatsHc","xHosp","xTot","xCityH","xCityY"].forEach(id=>document.getElementById(id).innerHTML="");return}
   const ageMin=T.report_ts?Math.round((Date.now()-T.report_ts)/60000):null;
-  src.innerHTML=past?`Full year ${T.year}, logged from ${esc(T.since_str)} CT.`:`City hospital report as of <b>${tm(T.report_ts)}</b> CT`+(ageMin>15?` <span style="color:#e0b52f">(${ageMin} min old)</span>`:"");
-  if(!past){const mine=(T.now||[]).filter(x=>x.d);
-    document.getElementById("xMine").innerHTML=mine.length?`<div class="xnow">`+mine.map(x=>`<span class="${x.s?"old":""}">${pill(x.u,true)}</span><span class="h ${x.s?"old":""}">${esc(x.h)}<span class="note" style="padding:0"> · since ${dt(x.a)}${x.s?" · likely not cleared":""}</span></span><span class="m ${x.s?"old":""}">${x.s?"—":fmtMin(x.m)}</span>`).join("")+`</div>`:`<div class="note" style="padding:2px 0">None right now.</div>`}
+  const reportStale=!!(T.report_stale||(ageMin!=null&&ageMin>(T.stale_min||240)));
+  const ageLbl=ageMin==null?"":ageMin>=1440?`${Math.floor(ageMin/1440)} day${Math.floor(ageMin/1440)===1?"":"s"} old`:ageMin>15?`${ageMin} min old`:"";
+  const asOf=T.report_ts?(reportStale||ageMin>12*60?dt(T.report_ts):tm(T.report_ts)):"";
+  src.innerHTML=past?`Full year ${T.year}, logged from ${esc(T.since_str)} CT.`:T.report_ts?`City hospital report as of <b>${asOf}</b> CT`+(reportStale?` <span style="color:#e0b52f">(${ageLbl}). The City report has not updated since then, so live hospital lists are paused. This Week and This Month only include visits logged after that time; Year to Date still shows the history through then.</span>`:(ageLbl?` <span style="color:#e0b52f">(${ageLbl})</span>`:"")):"Hospital report not loaded yet.";
+  if(!past){
+    if(reportStale) document.getElementById("xMine").innerHTML=`<div class="note" style="padding:2px 0">Live unit list is paused until the City report updates.</div>`;
+    else{const mine=(T.now||[]).filter(x=>x.d);
+    document.getElementById("xMine").innerHTML=mine.length?`<div class="xnow">`+mine.map(x=>`<span class="${x.s?"old":""}">${pill(x.u,true)}</span><span class="h ${x.s?"old":""}">${esc(x.h)}<span class="note" style="padding:0"> · since ${dt(x.a)}${x.s?" · likely not cleared":""}</span></span><span class="m ${x.s?"old":""}">${x.s?"—":fmtMin(x.m)}</span>`).join("")+`</div>`:`<div class="note" style="padding:2px 0">None right now.</div>`}}
   const P=(T.periods||{})[X_PER]||{n:0,units:[],hosp:[]};const ct=T.tour||{};
   const XWS=(T.week&&T.week.start_sd)||weekStartOf(TODAY);
   document.getElementById("xNote").textContent=X_PER==="week"?`Week of ${fmtDay(XWS)} – ${fmtDay(addDays(XWS,6))}, by arrival time at hospital. Each day is one tour, 06:30 to 06:30 the next morning (CT), with the shift that worked it; resets every Monday at shift change.`:X_PER==="tour"?`${ct.sh||""} Shift tour of ${ct.sd?fmtDay(ct.sd):""} · by arrival time at hospital.`:X_PER==="month"?`${new Date().toLocaleDateString([],{timeZone:TZ,month:"long",year:"numeric"})}, by arrival time (CT).`:past?`Full year ${T.year}, by arrival time (CT).`:`${T.year} year to date, by arrival time (CT); history began ${T.since_str} CT.`;
@@ -1278,6 +1283,12 @@ async function renderTransport(){const T=await XD();const past=isPast();
   }
   document.getElementById("xHosp").innerHTML=P.hosp.length?atbl([54,22,24],`<th scope="col">Hospital</th><th scope="col">Transports</th><th scope="col">Median Time</th>`,P.hosp.map(r=>`<tr><td class="hn">${esc(r.h)}</td><td class="tot">${r.n}</td><td>${mm(r.med)}</td></tr>`).join("")):`<div class="note" style="padding:2px 0">—</div>`;
   if(!past){const now=T.now||[];const rec=now.filter(x=>!x.s);
+    if(reportStale){
+      document.getElementById("xCity").innerHTML=`<span>Live citywide list is paused until the City report updates</span>`;
+      const sp0=document.getElementById("xSpark");sp0.style.display="none";sp0.innerHTML="";
+      document.getElementById("xSparkNote").textContent="";
+      document.getElementById("xCityH").innerHTML="";document.getElementById("xCityHWrap").hidden=true;
+    } else {
     document.getElementById("xCity").innerHTML=`<b>${rec.length}</b><span>HFD Units at Hospitals Now`+`</span>`;
     const tr=T.trend||[];const sp=document.getElementById("xSpark");
     if(tr.length>1){const mx=Math.max(...tr.map(p=>p[1]),1),t0=tr[0][0],t1=tr[tr.length-1][0];const X=t=>(t1>t0?(t-t0)/(t1-t0):0)*300,Y=v=>52-v/mx*46;
@@ -1288,6 +1299,7 @@ async function renderTransport(){const T=await XD();const past=isPast();
     const rows=Object.values(by).sort((a,b)=>b.now-a.now||(b.n||0)-(a.n||0)||a.h.localeCompare(b.h));
     document.getElementById("xCityHSum").textContent=`All Hospitals, Citywide (${rows.length} Hospital${rows.length===1?"":"s"}, ${rec.length} Unit${rec.length===1?"":"s"} Now)`;document.getElementById("xCityHWrap").hidden=!rows.length;
     document.getElementById("xCityH").innerHTML=rows.length?atbl([42,11,21,26],`<th scope="col">Hospital</th><th scope="col">Now</th><th scope="col">Longest Now</th><th scope="col">Median 24 h</th>`,rows.map(r=>`<tr><td class="hn">${esc(r.h)}</td><td class="${r.now?"tot":"z"}">${r.now}</td><td class="${r.lng>=90?"long":r.now?"":"z"}">${r.now?fmtMin(r.lng):"—"}</td><td class="w">${r.med!=null?fmtMin(r.med)+`<span class="note" style="padding:0"> (${r.n})</span>`:"—"}</td></tr>`).join("")):"";
+    }
     const R=T.recent||[];document.getElementById("xRecent").innerHTML=R.length?atbl([20,36,24,20],`<th scope="col">Unit</th><th scope="col" class="l">Hospital</th><th scope="col">Arrived</th><th scope="col">Time</th>`,R.map(r=>`<tr><td>${pill(r.u,true)}</td><td class="hn">${esc(r.h)}</td><td class="w">${dt(r.a)}</td><td class="w">${r.done?fmtMin(r.m):fmtMin(r.m)+" so far"}</td></tr>`).join("")):`<div class="note" style="padding:2px 0">None logged yet.</div>`}
   const CY=T.city_year||[];document.getElementById("xYearWrap").hidden=!past;
   document.getElementById("xCityYSum").textContent=`All Hospitals (${CY.length} Hospital${CY.length===1?"":"s"}, ${CY.reduce((a,r)=>a+(r.n||0),0)} Visits)`;
