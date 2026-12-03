@@ -228,6 +228,12 @@ details.crow[open]>summary{background:#2a2d36}
 /* run counts: one shared grid so every station card lines up */
 .rcgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:0 12px}
 @media (min-width:1100px){.rcgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* After Midnight pane on Run Counts: lean table, same cards / shift buttons as the rest of the tab */
+#amCard{margin:14px 0 12px}#amCard>.ambody{padding:10px 2px 2px}#amCard .amseg{padding:0 0 8px}#amCard .amnote{padding:0 0 8px;font-size:14px}
+#amCard .osh{margin:0 0 12px}#amCard .rt.rc.am{max-width:520px}#amCard .rt.rc.am col.c-u{width:34%}#amCard .rt.rc.am col.c-n{width:24%}#amCard .rt.rc.am col.c-t{width:22%}#amCard .rt.rc.am col.c-p{width:20%}
+#amCard .rt.rc.am td.pct{font-weight:700;color:#d8d9e0}#amCard .amgrid{margin-top:4px}#amCard .amgrid .scard{padding:8px 10px}#amCard .amsh{max-width:520px;margin:0 0 10px}#amCard .rt.rc.am.stot{max-width:560px}#amCard .rt.rc.am.stot td.lb{white-space:normal;line-height:1.15}@media (max-width:640px){#amCard .rt.rc.am.stot td,#amCard .rt.rc.am.stot th{padding-right:4px;font-size:13.5px}#amCard .rt.rc.am.stot td.lb{font-size:12.5px}}
+#amCard>summary .amst{font-weight:650;color:#c3c6d0;font-size:.92em}
+@media (max-width:640px){#amCard .rt.rc.am{font-size:14.5px}#amCard .rt.rc.am th{font-size:11.5px}}
 .rt.rc{table-layout:fixed;width:100%;max-width:660px;font-size:15px}
 @media (max-width:600px){.rt.rc:not(.wk) tfoot td{font-size:12px;letter-spacing:-.4px;padding-left:2px;padding-right:2px}}  /* v43b: full-year totals reach 5 digits */
 .rt.rc col.c-u{width:26%}.rt.rc col.c-s{width:10%}.rt.rc col.c-t{width:12%}.rt.rc col.c-m{width:9%}.rt.rc col.c-h{width:13%}
@@ -907,6 +913,7 @@ function syncMotion(){D.classList.toggle("th-paused",document.hidden)}apply();sy
 <p><b>Heavy</b> = the station&rsquo;s busiest engine or ladder in the period, with MPE runs counted toward its engine and MPL runs toward its ladder; hidden when the station has no engine or ladder runs.</p>
 <p><b>MVI</b> = runs on motor vehicle incidents (crashes, pedestrian and motorcycle calls); vehicle fires count as Fire. Same call types as Metrics.</p>
 <p id="rHist"></p>
+<p><b>After Midnight (0000&ndash;0630)</b> = a unit&rsquo;s runs whose call time is midnight up to, but not including, 06:30 CT &mdash; the last 6&frac12; hours of the 06:30&ndash;06:30 tour. Each unit shows that count and, in a separate column, the % of its total runs in the same period (and shift, when a shift is selected). This Shift is the tour now on duty. The counts use the same runs and call times as the tables above.</p>
 <p><b>Hrs</b> = hours committed: the time a unit is listed on each call in the City feed, plus hospital time for ambulances and medic units (A/M), with overlapping time counted once. Shift and district hours add up each unit&rsquo;s hours. This is the one hours figure used on the dashboard and in the report.</p>
 <p><b>Out of First-Due Area</b> = District 83 fire units (engines, ladders, towers, squads, rescues and D083) on a call in another station&rsquo;s first-due area (City box map; calls within 150 m of a line are not counted). It follows the period above. The % is that shift&rsquo;s out-of-area runs out of all its fire-unit runs. Tap a shift to filter and a row to see its runs. Last Wk / Last Mo = the same unit and area in the previous week or month.</p>
 <p><b>MPE/MPL</b> = Manpower Engine and Manpower Ladder, small manpower units a station staffs when its engine or ladder is out of service (e.g. MPE083 runs for Station 83 while E083 is down). They count as District 83 fire units everywhere: their own row under the station, Out of First-Due Area, Call Type Mix, the unit filters and the report. For Station Stripped, MPE0xx stands in for E0xx and MPL0xx for L0xx.</p>
@@ -1056,7 +1063,7 @@ function tick(){const now=Date.now();const ds=shiftDateOf(now);const sh=shiftOfD
 // 06:30 shift change while the page is open (or a phone resumes it): switch By Shift to the new on-duty shift,
 // reset tour picks, re-render, and pull fresh stats. Before this, the page kept showing the old shift until reloaded.
 function onShiftChange(oldDs,ds){const oldSh=shiftOfDate(oldDs);TODAY=ds;
-  try{if(typeof SEL_SH!=="undefined"&&SEL_SH===oldSh){SEL_SH=shiftOfDate(ds);SHOW_ALL=false}for(const k in TOUR_SEL)delete TOUR_SEL[k];renderHistory();loadStats()}catch(e){}}
+  try{if(typeof AM_SH!=="undefined"&&AM_SH===oldSh)AM_SH=shiftOfDate(ds);if(typeof SEL_SH!=="undefined"&&SEL_SH===oldSh){SEL_SH=shiftOfDate(ds);SHOW_ALL=false}for(const k in TOUR_SEL)delete TOUR_SEL[k];renderHistory();loadStats()}catch(e){}}
 tick();setInterval(tick,1000);
 
 
@@ -1461,7 +1468,7 @@ function fillYears(){const ys=(S.years&&S.years.length?S.years:[curYear()]);cons
 async function setYear(y){SEL_YEAR=(y===curYear())?null:y;
   if(isPast()&&!YCACHE[y]){try{const r=await fetch(`archive/${y}/stats.json`,{cache:"no-store"});if(r.ok)YCACHE[y]=await r.json()}catch(e){}}
   if(isPast())R_PER="ytd";PTS=null;renderHistory();
-  const on=document.querySelector(".tab.on");const k=on&&on.dataset.k;if(k==="metrics"){await ensurePoints();renderMetrics()}else if(k==="heat"){await ensurePoints();renderHeatTable();drawHeat()}}
+  const on=document.querySelector(".tab.on");const k=on&&on.dataset.k;if(k==="metrics"){await ensurePoints();renderMetrics()}else if(k==="heat"){await ensurePoints();renderHeatTable();drawHeat()}else if(k==="runs"){await ensurePoints();renderRuns()}}
 const curTabK=()=>{const on=document.querySelector(".tab.on");return on?on.dataset.k:""};
 const safe=(f,n)=>{try{return f()}catch(e){console.error("render "+(n||""),e)}};
 function renderHistory(){
@@ -1604,6 +1611,7 @@ function dlCsv(name,text){const a=document.createElement("a");a.href=URL.createO
 const dChg=(v,p)=>{if(p==null)return"";const d=v-p;return d>0?"+"+d:d<0?"\u2212"+(-d):"0"};  // opens on "This Week" (Mon 06:30 to Mon 06:30 CT), so it visibly resets at the Monday shift change
 const weekStartOf=ds=>addDays(ds,-((new Date(ds+"T12:00:00Z").getUTCDay()+6)%7));  // Monday of a tour's week
 const wkRange=ws=>{const we=addDays(ws,6),f=(ds,o)=>new Date(ds+"T12:00:00Z").toLocaleDateString("en-US",Object.assign({timeZone:"UTC"},o));return f(ws,{month:"short",day:"numeric"})+"–"+(ws.slice(5,7)===we.slice(5,7)?String(+we.slice(8)):f(we,{month:"short",day:"numeric"}))};  // "Oct 19–25"
+let AM_PER=null,AM_OPEN=true,AM_SH=(()=>{try{const x=shiftOfDate(shiftDateOf(Date.now()));return SHIFTS.includes(x)?x:""}catch(e){return""}})();  // After Midnight: period follows Run Counts until This Shift is picked; shift opens on the tour on duty (06:30)
 let O_PER="week",O_SH=(()=>{try{const x=shiftOfDate(shiftDateOf(Date.now()));return SHIFTS.includes(x)?x:""}catch(e){return""}})(),O_ALL=false;  // shift filter opens on the shift working now (06:30 change); tap the letter again for all shifts
   // Out of First-Due Area follows the Run Counts period (v41); shift filter
 const SHC={A:"#8db4e2",B:"#9ccf9a",C:"#e6c07b",D:"#e39aa6"};
@@ -1655,8 +1663,8 @@ function renderRuns(){
   const shTbl=mo?shTblM:shTbl0;
   const dist=`<div class="scard dtot"><h3 class="sch">District 83 Totals <span class="stt">— ${IPd?`${IPd.total||0} Incident${IPd.total===1?"":"s"} · `:""}${T} Run${T===1?"":"s"}</span></h3>${shTbl}</div>`;
   const mpfn=mo&&S.history_end&&!isPast()&&+M_SEL.slice(0,4)===+(Y.year||curYear())&&new Date(+M_SEL.slice(0,4),+M_SEL.slice(5)-1,1).getTime()<S.history_end?`<div class="note" style="padding:2px 0 10px">Manpower (MPE/MPL) runs are only counted from ${new Date(S.history_end).toLocaleDateString("en-US",{timeZone:TZ,month:"short",day:"numeric"})} on (live feed), so this month may be missing some.</div>`:"";
-  document.getElementById("runCards").innerHTML='<div class="rcgrid">'+cards+'</div>'+dist+ooaCard(Y,per,lag)+mpfn;
-  const oc=document.getElementById("ooaCard");if(oc)wireOoa(oc)}
+  document.getElementById("runCards").innerHTML='<div class="rcgrid">'+cards+'</div>'+dist+midnightCard(Y)+ooaCard(Y,per,lag)+mpfn;
+  const oc=document.getElementById("ooaCard");if(oc)wireOoa(oc);const am=document.getElementById("amCard");if(am)wireAm(am)}
 function wireOoa(oc){
   oc.querySelectorAll(".osh button").forEach(b=>b.onclick=()=>{O_SH=O_SH===b.dataset.s?"":b.dataset.s;O_ALL=false;O_OPEN.clear();O_MORE.clear();renderRuns()});
   oc.querySelectorAll(".opr").forEach(b=>b.onclick=()=>{const k=b.dataset.k;O_OPEN.has(k)?O_OPEN.delete(k):O_OPEN.add(k);renderRuns()});
@@ -1703,6 +1711,49 @@ function ooaTrend(M,yr){const last=isPast()?12:(+shiftDateOf(Date.now()).slice(5
   const ln=SHIFTS.filter(s=>!O_SH||s===O_SH).map(s=>{const pts=ms.map((m,i)=>[x(i),y(((M[m]||{})[s]||[0])[0])]);
     return `<polyline fill="none" stroke="${SHC[s]}" stroke-opacity=".85" stroke-width="2" stroke-linejoin="round" points="${pts.map(p=>p.join(",")).join(" ")}"/>`+pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="2.6" fill="${SHC[s]}"/>`).join("")}).join("");
   return `<div class="otr"><div class="subh">Monthly Trend <span class="lg">${SHIFTS.map(s=>`<i style="background:${SHC[s]}"></i>${s}`).join(" ")}</span></div><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Out-of-area runs per month by shift">${grid}${xl}${ln}</svg>${ms.length<2?'<div class="note" style="padding:0">The lines fill in as more months are logged.</div>':""}</div>`}
+
+// After Midnight (0000-0630): per-unit runs on the back end of the tour, from points.json call times.
+function isAfterMidnight(ms){const p=parts(ms);return +p.hour*60+ +p.minute < SHIFT_CHANGE[0]*60+SHIFT_CHANGE[1]}
+function amPerEff(){if(isPast())return AM_PER==="month"?"month":"ytd";return AM_PER||R_PER||"week"}
+const amPct=(n,t)=>t?(100*n/t).toFixed(1)+"%":"–";
+function midnightCard(Y){
+  const key=(SEL_YEAR||curYear())+":"+(isPast()?"a":(S&&S.generated));
+  if(!PTS||PTS_G!==key){if(curTabK()==="runs")ensurePoints().then(()=>{if(curTabK()==="runs")renderRuns()});if(!PTS)return `<details class="more" id="amCard"${AM_OPEN?" open":""}><summary>After Midnight (0000–0630)</summary><div class="ambody"><div class="note amnote">Loading…</div></div></details>`}
+  const per=amPerEff(),past=isPast();
+  const mk=per==="month"?(M_SEL||monthKey(Date.now())):"";
+  const inPer=d=>{if(per==="tour")return (d.sd||shiftDateOf(d.t))===TODAY;if(per==="week")return perOK(d.t,d.sd,"week");if(per==="month")return (d.sd||shiftDateOf(d.t)).slice(0,7)===mk;return true};
+  const mid={},tot={},midS={},totS={};SHIFTS.forEach(s=>{midS[s]=0;totS[s]=0});
+  const bump=(m,u,s)=>{if(!m[u]){m[u]={};SHIFTS.forEach(x=>m[u][x]=0);m[u].all=0}m[u][s]=(m[u][s]||0)+1;m[u].all++};
+  (PTS||[]).forEach(d=>{if(!inPer(d))return;const sh=d.sh;const am=isAfterMidnight(d.t);(d.units||[]).forEach(x=>{if(!x||!x.d||!x.u)return;const u=x.u;if(!unitStation(u))return;totS[sh]=(totS[sh]||0)+1;bump(tot,u,sh);if(am){midS[sh]=(midS[sh]||0)+1;bump(mid,u,sh)}})});
+  const sh=AM_SH,ORD=["E","MPE","L","MPL","T","R","RS","RE","D","DC","A","M","AS"],pre=u=>(String(u).match(/^[A-Z]+/)||[""])[0];
+  const nOf=(m,u)=>sh?(m[u]&&m[u][sh])||0:(m[u]&&m[u].all)||0;
+  const units=[...new Set([...Object.keys(tot),...Object.keys(mid)])].filter(u=>nOf(tot,u)).sort((a,b)=>{const x=ORD.indexOf(pre(a)),y=ORD.indexOf(pre(b));return (x<0?99:x)-(y<0?99:y)||a.localeCompare(b)});
+  const val=u=>nOf(mid,u),all=u=>nOf(tot,u);
+  const dMid=units.reduce((a,u)=>a+val(u),0),dTot=units.reduce((a,u)=>a+all(u),0);
+  const pillU=u=>isManpower(u)?pill(u,true,`title="Manpower ${u.startsWith("MPE")?"Engine":"Ladder"}: staffed while Station ${unitStation(u)}'s ${u.startsWith("MPE")?"engine":"ladder"} is out of service"`)+'<span class="mpn" title="Manpower unit">Manpower</span>':pill(u,true);
+  const row=(u,n,t)=>`<tr><td>${pillU(u)}</td><td class="${n?"":"z"}">${n}</td><td class="${t?"":"z"}">${t}</td><td class="pct">${amPct(n,t)}</td></tr>`;
+  const foot=(n,t)=>`<tfoot><tr><td>Total</td><td class="tot">${n}</td><td class="tot">${t}</td><td class="pct">${amPct(n,t)}</td></tr></tfoot>`;
+  const head='<colgroup><col class="c-u"><col class="c-n"><col class="c-t"><col class="c-p"></colgroup><thead><tr><th scope="col">Unit</th><th scope="col">Midnight</th><th scope="col">Total</th><th scope="col">%</th></tr></thead>';
+  const cards=STATIONS.map(st=>{const us=units.filter(u=>unitStation(u)===st);const n=us.reduce((a,u)=>a+val(u),0),t0=us.reduce((a,u)=>a+all(u),0);
+    const body=us.length?`<table class="rt rc am">${head}<tbody>${us.map(u=>row(u,val(u),all(u))).join("")}</tbody>${foot(n,t0)}</table>`:'<div class="note" style="padding:2px 0 4px">No runs in this period.</div>';
+    return `<div class="scard"><h3 class="sch">Station ${st} <span class="stt">— ${n} of ${t0} · ${amPct(n,t0)}</span></h3>${body}</div>`}).join("");
+  const shTbl=`<table class="rt rc am stot amsh"><thead><tr><th scope="col">Shift</th>${SHIFTS.map(s=>`<th scope="col" style="color:${SHC[s]}">${s}</th>`).join("")}<th scope="col">Total</th></tr></thead><tbody><tr><td class="lb">Midnight</td>${SHIFTS.map(s=>`<td class="${midS[s]?"":"z"}">${midS[s]||0}</td>`).join("")}<td class="tot">${SHIFTS.reduce((a,s)=>a+(midS[s]||0),0)}</td></tr><tr><td class="lb">Total</td>${SHIFTS.map(s=>`<td class="${totS[s]?"":"z"}">${totS[s]||0}</td>`).join("")}<td class="tot">${SHIFTS.reduce((a,s)=>a+(totS[s]||0),0)}</td></tr><tr><td class="lb">%</td>${SHIFTS.map(s=>`<td class="pct">${amPct(midS[s]||0,totS[s]||0)}</td>`).join("")}<td class="pct">${amPct(SHIFTS.reduce((a,s)=>a+(midS[s]||0),0),SHIFTS.reduce((a,s)=>a+(totS[s]||0),0))}</td></tr></tbody></table>`;
+  const WS=weekStartOf(TODAY);
+  const plab=per==="tour"?`This Shift · ${(typeof S!=="undefined"&&S.current_tour&&S.current_tour.sh)||shiftOfDate(TODAY)} Shift · ${fmtDay(TODAY)}`+(isAfterMidnight(Date.now())&&!past?" · so far (until 06:30)":"")
+    :per==="week"?`This Week · ${wkRange(WS)}`
+    :per==="month"?mLabel(mk)+((!past&&mk===monthKey(Date.now()))?" · Month to date":"")
+    :past?`Full Year ${Y.year||SEL_YEAR}`:`${Y.year||curYear()||""} Year to Date`;
+  const pb=past?[["month","Month"],["ytd","Full Year"]]:[["tour","This Shift"],["week","This Week"],["month","Month"],["ytd","Year to Date"]];
+  const segs=`<div class="segwrap amseg"><div class="seg sm" id="amPer">${pb.map(([k,l])=>`<button type="button" data-k="${k}" class="${k===per?"on":""}">${l}</button>`).join("")}</div></div>`;
+  const btns=`<div class="osh" id="amSh">${SHIFTS.map(s=>{const k=midS[s]||0,t0=totS[s]||0;return `<button type="button" data-s="${s}" class="${sh===s?"on":""}${sh&&sh!==s?" dim":""}" aria-pressed="${sh===s}" style="--sc:${SHC[s]}"><span class="ol">${s}</span><span class="ov">${k}</span><span class="op">${t0?amPct(k,t0):"–"}</span><span class="ot">of ${t0} Run${t0===1?"":"s"}</span></button>`}).join("")}</div>`;
+  const ttl=sh?`${sh} Shift: ${dMid} of ${dTot} · ${amPct(dMid,dTot)}`:`${dMid} of ${dTot} runs · ${amPct(dMid,dTot)}`;
+  const note=`<div class="note amnote">${esc(plab)}. A run counts when the call time is 0000 up to, but not including, 06:30 CT. % is that unit&rsquo;s after-midnight runs out of its total runs in this period${sh?` for ${sh} Shift`:""}.</div>`;
+  const hint='<p class="note" style="padding:8px 2px 0">Midnight = runs 0000–0630. Total = all of that unit&rsquo;s runs in the period. Numbers and % are in separate columns. Tap a shift to filter; tap it again for all shifts.</p>';
+  return `<details class="more" id="amCard"${AM_OPEN?" open":""}><summary>After Midnight (0000–0630) <span class="amst">— ${ttl}</span></summary><div class="ambody">${segs}${note}${btns}<div class="amgrid rcgrid">${cards}</div><div class="scard dtot"><h3 class="sch">District 83 Totals <span class="stt">— ${ttl}</span></h3>${shTbl}</div>${hint}</div></details>`
+}
+function wireAm(el){if(!el)return;el.addEventListener("toggle",()=>{AM_OPEN=el.open});
+  el.querySelectorAll("#amPer button").forEach(b=>b.onclick=()=>{AM_PER=b.dataset.k;renderRuns()});
+  el.querySelectorAll("#amSh button").forEach(b=>b.onclick=()=>{AM_SH=AM_SH===b.dataset.s?"":b.dataset.s;renderRuns()})}
 // ---- Heat map + metrics ----
 const LOG_START_NOTE=()=>isPast()?`${SEL_YEAR} full year (by call time, CT).`:`${curYear()} year to date. ${HNOTE()}`;
 let PTS=null,PTS_G=0,PSTRIP=null;
