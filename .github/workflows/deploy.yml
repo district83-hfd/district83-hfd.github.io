@@ -21,10 +21,24 @@ jobs:
       # storage plan: the generated files come from the newest valid "site-data" bundle when it is newer than the
       # committed stats.json (newer wins, so the box fallback's commits still deploy). No bundle / bad bundle /
       # API error -> the repo is deployed as committed (exactly today's behaviour).
+      - name: Fetch private code (d83-core)
+        if: true
+        env: { D83_CORE_TOKEN: "${{ secrets.D83_CORE_TOKEN }}" }
+        run: |
+          # cloned OUTSIDE the workspace so nothing private can ever be committed to this public repo; the token is passed
+          # through git's environment config (never on a command line, never echoed) and is not stored in the clone
+          set +x
+          if [ -n "$D83_CORE_TOKEN" ]; then
+            hdr="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$D83_CORE_TOKEN" | base64 -w0)"; echo "::add-mask::$(printf '%s' "$hdr" | cut -d' ' -f3)"
+            export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraheader GIT_CONFIG_VALUE_0="$hdr"
+            rm -rf "$RUNNER_TEMP/d83-core"
+            git clone -q --depth 1 https://github.com/district83-hfd/d83-core.git "$RUNNER_TEMP/d83-core" 2>&1 | sed 's/AUTHORIZATION.*/<hidden>/' || true
+          fi
+          if [ -d "$RUNNER_TEMP/d83-core/collector" ]; then echo "d83-core checked out: $(git -C "$RUNNER_TEMP/d83-core" rev-parse --short HEAD)"; else echo "::warning::could not check out d83-core; the bundle overlay is skipped"; fi
       - name: Overlay the newest site-data bundle
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          python3 .github/collector/site_bundle.py fetch . --repo-stats stats.json || echo "::warning::bundle fetch failed; deploying the repo as committed"
+          python3 "$RUNNER_TEMP/d83-core/collector/site_bundle.py" fetch . --repo-stats stats.json || echo "::warning::bundle fetch failed; deploying the repo as committed"
           python3 -c "import json;j=json.load(open('stats.json'));print('deploying stats generated',j.get('generated_str') or j.get('generated'))"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
