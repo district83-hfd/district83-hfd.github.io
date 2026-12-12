@@ -30,6 +30,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       D83_STATE_KEY: ${{ secrets.D83_STATE_KEY }}
       HC_PING_URL: ${{ secrets.HC_PING_URL }}
+      D83_CF_UPLOAD_SECRET: ${{ secrets.D83_CF_UPLOAD_SECRET }}   # Cloudflare copy (cf_sync.py); unset = skipped
+      D83_CF_UPLOAD_URL: ${{ secrets.D83_CF_UPLOAD_URL }}
       DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
       HANDOFF: ${{ inputs.handoff && 'true' || 'false' }}
       HARD_MIN: ${{ inputs.minutes || '345' }}

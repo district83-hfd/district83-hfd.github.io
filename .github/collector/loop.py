@@ -108,6 +108,23 @@ def publish():
         log(f"!!! push failed (try {i + 1}): {r.stderr.strip()[:200]}"); time.sleep(5 * (i + 1))
     S["last_push"] = now - MIN_GAP + 60
 
+# ---------- Cloudflare copy (side-by-side test site) ----------
+# After each push/bundle, upload the changed public files to the Cloudflare Worker copy in a background thread, so a
+# Cloudflare hiccup can never slow down or fail the GitHub Pages publish. Skips when D83_CF_UPLOAD_SECRET is unset.
+CF = {"thread": None, "done": -1}
+def cf_push():
+    if DRY or not os.environ.get("D83_CF_UPLOAD_SECRET"): return
+    n = S["pushes"] + S["bundles"]
+    if n == CF["done"] or (CF["thread"] and CF["thread"].is_alive()): return
+    CF["done"] = n
+    def run():
+        try:
+            import cf_sync
+            cf_sync.sync_dir(BUILD if BUNDLE else SITE, state_path=f"{BASE}/.cf_sync_state.json", budget=100, log=log)
+        except Exception as e: log(f"cf_sync error: {type(e).__name__}")
+    import threading
+    CF["thread"] = threading.Thread(target=run, daemon=True); CF["thread"].start()
+
 def active(wf, per=15):
     runs = gh(f"repos/{REPO}/actions/workflows/{wf}/runs?per_page={per}")["workflow_runs"]
     return [r for r in runs if r["status"] != "completed"]
@@ -195,7 +212,7 @@ def main():
             try: c.close()
             except Exception: pass
             c = C.db()
-        for f in (publish, deploy, control):
+        for f in (publish, deploy, control, cf_push):
             try: f()
             except Exception: log(f"{f.__name__} error: " + traceback.format_exc())
         save_state()
